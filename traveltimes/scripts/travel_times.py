@@ -11,14 +11,18 @@ import os
 import csv
 import argparse
 import json
+import re
+import sqlite3
+import sys
 import time
 
 import requests
+from requests.adapters import HTTPAdapter
 from requests_cache import SQLiteCache, CachedSession
+from urllib3.util.retry import Retry
 
-# Set up a cache for the requests to avoid sending the same request multiple times
-backend = SQLiteCache("data/travel_times_cache.sqlite")
-session = CachedSession(backend=backend)
+# Cached session, created on each worker by init_worker
+session = None
 
 # Define arguments with argparse
 parser = argparse.ArgumentParser(description="Get travel times from OSRM API.")
@@ -116,6 +120,45 @@ parser.add_argument(
     type=int,
     help=f"Optional argument to process only a subset of the data. Default {defaults['subset']}.",
 )
+
+
+def get_data_version(osrm_url, lon, lat):
+    """
+    Get from the OSRM server the version of the data it is using
+    """
+    url = f"{osrm_url}/nearest/v1/driving/{lon},{lat}"
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    return response.json().get("data_version")
+
+
+def get_cache_path(data_version):
+    """
+    Use a different cache for each version of the OSRM data, since the URLs
+    of the requests are the same but the results are not
+    """
+    suffix = re.sub(r"[^0-9A-Za-z]+", "-", data_version)
+    return f"data/travel_times_cache_{suffix}.sqlite"
+
+
+def init_worker(cache_path):
+    """
+    Set up a cache for the requests to avoid sending the same request multiple times
+    """
+    global session
+    # Without the write-ahead log each request waits for a full disk sync
+    session = CachedSession(backend=SQLiteCache(cache_path, wal=True))
+    # Retry when the server drops a connection
+    session.mount("http://", HTTPAdapter(max_retries=Retry(3, backoff_factor=0.2)))
+
+
+def compact_cache(cache_path):
+    """
+    Move the write-ahead log into the cache, as it can take several GB
+    """
+    connection = sqlite3.connect(cache_path, timeout=60)
+    connection.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    connection.close()
 
 
 def query_osrm(osrm_url, originLon, originLat, destLon, destLat):
@@ -269,8 +312,25 @@ if __name__ == "__main__":
     from multiprocessing import Pool, cpu_count
     from functools import partial
 
+    # Get the version of the data from the server to select the cache
+    try:
+        data_version = get_data_version(
+            args.osrm, data[0][args.lon], data[0][args.lat]
+        )
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error getting the data version from OSRM: {e}")
+        sys.exit(1)
+    if not data_version:
+        logger.error(
+            "The OSRM server does not report a data version. "
+            "Run osrm-prepare again and restart the osrm service."
+        )
+        sys.exit(1)
+    cache_path = get_cache_path(data_version)
+    logger.info(f"OSRM data version is {data_version}, using cache {cache_path}.")
+
     # Create a pool of workers
-    pool = Pool(args.threads)
+    pool = Pool(args.threads, initializer=init_worker, initargs=(cache_path,))
     logger.info(f"Using {args.threads} threads for parallel requests.")
     # Create a partial function to pass the osrm_url to the worker
     partial_get_travel_times = partial(get_travel_time_per_postal_code, args.osrm)
@@ -299,6 +359,7 @@ if __name__ == "__main__":
     finally:
         pool.close()
         pool.join()
+        compact_cache(cache_path)
         logger.info("Finished sending requests.")
         logger.info(f"Received {len(results)} results.")
         if len(results) == 0:
@@ -432,6 +493,7 @@ if __name__ == "__main__":
         json.dump(
             {
                 "timestamp": time.strftime('%Y-%m-%d %H:%M:%S'),
+                "osrm_data_version": data_version,
                 "postal_codes": len(postal_codes),
                 "travel_times": len(results),
                 "time_diffs": {

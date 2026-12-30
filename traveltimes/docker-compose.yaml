@@ -1,16 +1,16 @@
-# a service that only runs on demand for the aria2c ommand
 services:
+  # Services in the data profile only run on demand
   download-osm:
-    image: andrey01/aria2c
+    image: curlimages/curl
     container_name: download-osm
-    environment:
-      - REGION=${REGION}
     restart: no
     volumes:
       - ./data:/data
+      - ./scripts/download.sh:/usr/local/bin/download.sh
     working_dir: /data
     user: "${UID}:${GID}"
-    command: --conditional-get --allow-overwrite --split=${THREADS} https://download.geofabrik.de/europe/spain/${REGION}-latest.osm.pbf
+    entrypoint: download.sh
+    command: ${REGION}
     profiles: ["data"]
 
   osrm-prepare:
@@ -50,10 +50,9 @@ services:
     environment:
       - OSRM_URL=http://osrm:5000
       - FORCE=true
-      - THREADS=5
+      - THREADS=${THREADS:-5}
     volumes:
       - ./data:/app/data
       - ./scripts/travel_times.py:/app/travel_times.py
     working_dir: /app
-    entrypoint: python3
-    command: /app/travel_times.py
+    entrypoint: ["python3", "/app/travel_times.py"]
