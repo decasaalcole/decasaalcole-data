@@ -35,6 +35,7 @@ The `main.py` script does the following:
   * Compute a `DBSCAN` clustering using the parameters in `src/config.py`
   * From the clusters that are not considered noise, compute the center and the closest point in the original dataset
   * Return the largest along with the number of points considered and their percentage
+  * Log a warning if another cluster is similar in size and far from the largest one, since the centroid may jump between them on the next refresh. The limits are defined in `NEAR_TIE` in `src/config.py`
   * Store the result in `data/postcodes.csv` 
 
 The script is documented and running `main.py -h` will provide the settings available to change the log level, process a single province, etc.

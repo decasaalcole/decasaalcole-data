@@ -26,6 +26,14 @@ CLUSTERING_PARAMETERS = {
     "metric": "euclidean",
 }
 
+# Warn when another cluster has at least this share of the points of the largest
+# one and is further than this distance in meters, as the centroid may jump
+# between them on the next data refresh
+NEAR_TIE = {
+    "min_ratio": 0.9,
+    "min_distance": 2000,
+}
+
 class Config(NamedTuple):
     """
     Application configuration
