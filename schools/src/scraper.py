@@ -32,6 +32,8 @@ REGIMEN_LABELS = {
 CORRECTIONS = {
     # CEIP W.A. Mozart (Loriguilla): 46396 has no addresses in CartoCiudad
     "46004875": {"cp": ("46396", "46393")},
+    # IES Alcalans (Montserrat): the registry has 0,0. Location from OSM way 244451346
+    "46023924": {"lat": ("0", "39.3558"), "long": ("0", "-0.6067")},
 }
 
 
