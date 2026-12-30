@@ -2,7 +2,7 @@ import logging
 import argparse
 import os
 
-from config import CARTOCIUDAD_PROVINCES_IDS, DEFAULTS
+from config import PROVINCES, DEFAULTS
 
 logger = logging.getLogger("cli")
 logger_format = "%(asctime)s | %(name)s | %(levelname)s | %(message)s"
@@ -33,18 +33,10 @@ def parse_args():
         metavar="PROVINCE",
         type=str,
         default=os.getenv("DCAC_PROVINCE", DEFAULTS["province"]),
-        choices=CARTOCIUDAD_PROVINCES_IDS.keys(),
+        choices=PROVINCES,
         help="The province to process. Valid options are: "
-        + ", ".join(CARTOCIUDAD_PROVINCES_IDS.keys())
+        + ", ".join(PROVINCES)
         + ". Default is all or the value of DCAC_PROVINCE environment variable.",
-    )
-    # Force argument
-    parser.add_argument(
-        "--force",
-        "-f",
-        default=os.getenv("DCAC_FORCE", "false").lower() == "true" or DEFAULTS["force"],
-        action="store_true",
-        help=f"Force download of the dataset even if it already exists. Default is {DEFAULTS['force']} or the value of DCAC_FORCE environment variable.",
     )
     # Working dir argument
     parser.add_argument(

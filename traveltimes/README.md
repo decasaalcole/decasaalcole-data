@@ -5,7 +5,11 @@ This repo contains the resources to compute the travel times for the project.
 ## Requirements
 
 * Docker and Docker Compose
-* `postcodes.csv` output file from the [`postcodes`](../postcodes/) application
+* `postcodes.csv` output file from the [`postcodes`](../postcodes/) application, copied into the `data` folder:
+
+```
+cp ../postcodes/data/postcodes.csv data/
+```
 
 ## Set up the routing engine
 
@@ -21,7 +25,7 @@ All the definitions live in the compose file and only the routing server is expe
 docker compose pull && docker compose build
 ```
 
-3. Download the dataset. A `data` folder should end up with the `pbf` file.
+3. Download the dataset. The `data` folder should end up with the `[region]-latest.osm.pbf` file, replacing the previous one.
 
 ```
 docker compose run download-osm | tee data/travel_times_osm_pbf.log
@@ -33,10 +37,10 @@ docker compose run download-osm | tee data/travel_times_osm_pbf.log
 docker compose run osrm-prepare | tee data/travel_times_osrm.log
 ```
 
-5. Start the routing engine
+5. Start the routing engine. If it was already running it has to be recreated to load the new data:
 
 ```
-docker compose up -d osrm
+docker compose up -d --force-recreate osrm
 ```
 
 To test the server, pick a couple points with <http://bboxfinder.com> and check the results, for example:
@@ -58,7 +62,7 @@ With the routing engine ready, you can execute the Python script that iterates o
 The script is also defined in the `docker-compose.yaml`. You can view the parameters with the following command:
 
 ```bash
-docker compose run travel_times --help
+docker compose run travel-times --help
 ```
 ```text
 usage: travel_times.py [-h] [--loglevel LOGLEVEL] [--threads THREADS] [--force] [--input INPUT] [--output OUTPUT] [--id ID] [--lat LAT]
@@ -114,7 +118,7 @@ docker compose run travel-times --subset 2
 15:50:32 - INFO - Result: ('03001', '03011', 496.1, 4912.2, 422.7, 3973.2)
 ```
 
-The requests are cached in a SQLite database stored in the `data` folder. For this reason, executing the previous command a second time will finish almost immediately.
+The requests are cached in a SQLite database stored in the `data` folder. There is one cache for each version of the OSM data, named `travel_times_cache_[version].sqlite`, so a data refresh never reuses old results. Caches from previous versions can be removed. A full run needs around 8 GB of free disk space for temporary data. For this reason, executing the previous command a second time will finish almost immediately.
 
 Finally, to execute the computation of the full dataset, just run:
 
@@ -125,7 +129,7 @@ docker compose run travel-times 2>&1 | tee data/travel_times.log
 While running, you may want to check:
 
 * Logs of the server can be inspected as `docker compose logs -f osrm`
-* Number of responses stored in the cache with `sqlite3 data/travel_times_cache.sqlite "select count(1) from responses"`
+* Number of responses stored in the cache with `sqlite3 data/travel_times_cache_[version].sqlite "select count(1) from responses"`
 
 ## Results
 
@@ -157,7 +161,7 @@ All the assets are stored in the `data` folder but these are probably the ones y
 ls -lh data/travel_times*
 ```
 ```text
--rw-r--r-- 1 j    j    809M may  4 18:33 data/travel_times_cache.sqlite
+-rw-r--r-- 1 j    j    809M may  4 18:33 data/travel_times_cache_[version].sqlite
 -rw-r--r-- 1 j    j    5,1M may  4 21:24 data/travel_times.csv
 -rw-r--r-- 1 root root  854 may  4 21:24 data/travel_times.json
 -rw-rw-r-- 1 j    j    2,8K may  4 21:24 data/travel_times.log

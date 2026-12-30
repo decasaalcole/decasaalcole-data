@@ -4,9 +4,9 @@ import csv
 from multiprocessing import Pool
 from pyproj import Transformer
 
-from config import CARTOCIUDAD_PROVINCES_IDS, Config, DEFAULTS
-from download import download_dataset
+from config import PROVINCES, Config, DEFAULTS
 from extract_postcodes import extract_postcodes
+from import_dataset import find_zip, import_dataset
 from compute_centroids import compute_centroid
 
 logger = logging.getLogger("process")
@@ -18,50 +18,36 @@ class Process:
         self.config = config
         self.processes = min(self.config.threads, os.cpu_count())
 
-    def get_province_data(self, province: str):
-        # Check if the province is valid
-        if province not in CARTOCIUDAD_PROVINCES_IDS:
-            logger.error(
-                f"Invalid province: {province}. Valid options are: {', '.join(CARTOCIUDAD_PROVINCES_IDS.keys())}"
-            )
-            return
-
-        # Check if the dataset already exists
+    def import_province(self, source):
+        """
+        Import the dataset of a province from its ZIP file
+        """
+        province, zip_path = source
         data_dir = os.path.join(self.config.working_dir, "data", "provinces")
         os.makedirs(data_dir, exist_ok=True)
 
-        gpkg_filename = f"{province}.gpkg"
-        gpkg_path = os.path.join(data_dir, gpkg_filename)
-        gpkg_path_exists = os.path.exists(gpkg_path)
-        logger.debug(f"Checking if dataset exists at {gpkg_path}: {gpkg_path_exists}")
-
-        if self.config.force and gpkg_path_exists:
-            # Remove the existing file if force is set
-            logger.info(f"Removing existing dataset {province}...")
-            os.remove(gpkg_path)
-            gpkg_path_exists = False
-
-        if not gpkg_path_exists:
-            # Download the dataset if the file is missing
-            download_dataset(data_dir, CARTOCIUDAD_PROVINCES_IDS[province])
-        else:
-            logger.debug(f"Dataset {province} already exists. Skipping download.")
-
+        gpkg_path = os.path.join(data_dir, f"{province}.gpkg")
+        import_dataset(zip_path, gpkg_path)
         return gpkg_path
 
     def get_data(self):
-        logger.info("Getting datasets...")
+        logger.info("Importing datasets...")
         provinces = (
             [self.config.province]
             if self.config.province != DEFAULTS["province"]
-            else CARTOCIUDAD_PROVINCES_IDS.keys()
+            else PROVINCES
         )
 
-        # Use a multiprocessing pool to download the datasets in parallel
-        logger.debug(f"Using {self.processes} processes for downloading datasets.")
+        # Find all the ZIP files first, to stop before any change if one is missing
+        downloads_dir = os.path.join(self.config.working_dir, "data", "downloads")
+        sources = [
+            (province, find_zip(downloads_dir, province)) for province in provinces
+        ]
+
+        # Use a multiprocessing pool to import the datasets in parallel
+        logger.debug(f"Using {self.processes} processes for importing datasets.")
         with Pool(self.processes) as pool:
-            # Map the get_province_data function to the provinces
-            results = pool.map(self.get_province_data, provinces)
+            results = pool.map(self.import_province, sources)
 
         logger.info("All datasets ready for processing.")
         for result in results:

@@ -1,12 +1,36 @@
 import logging
 import csv
+import math
 
 from sklearn.cluster import DBSCAN
 import numpy as np
 
-from config import CLUSTERING_PARAMETERS
+from config import CLUSTERING_PARAMETERS, NEAR_TIE
 
 logger = logging.getLogger("compute_centroids")
+
+def warn_near_ties(results: list) -> None:
+    """
+    Log a warning for each cluster similar in size to the largest one but far
+    from it. Expects the clusters sorted by number of points, descending.
+    """
+    if not results:
+        return
+    first = results[0]
+    for other in results[1:]:
+        ratio = other["num_points"] / first["num_points"]
+        distance = math.dist(
+            (float(first["x"]), float(first["y"])),
+            (float(other["x"]), float(other["y"])),
+        )
+        if ratio >= NEAR_TIE["min_ratio"] and distance > NEAR_TIE["min_distance"]:
+            logger.warning(
+                f"Postcode {first['codigo_postal']} has clusters of similar size "
+                f"{distance / 1000:.1f} km apart: "
+                f"{first['poblacion'] or 'unknown'} ({first['num_points']} points, selected) and "
+                f"{other['poblacion'] or 'unknown'} ({other['num_points']} points)"
+            )
+
 
 def compute_centroid(postcode_path: str) -> None:
     # Check the path
@@ -85,6 +109,7 @@ def compute_centroid(postcode_path: str) -> None:
 
     # Sort the results by number of points in descending order
     results.sort(key=lambda x: x["num_points"], reverse=True)
+    warn_near_ties(results)
     result = results[0] if results else {
         "pct": 0,
         "num_points": 0,

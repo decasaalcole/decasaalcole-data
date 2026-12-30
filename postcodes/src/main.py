@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 import logging
+import sys
 
-from config import CARTOCIUDAD_PROVINCES_IDS, Config
+from config import Config
 from cli import parse_args, logger_format
+from import_dataset import DatasetError
 from process import Process
 
 
@@ -24,17 +26,12 @@ if __name__ == "__main__":
     # Reset the logger level
     logger.setLevel(getattr(logging, args.log_level.upper(), logging.INFO))
 
-    logging.getLogger("requests").setLevel(logging.WARNING)
-    logger.debug("Requests log level set to WARNING")
-    logging.getLogger("urllib3").setLevel(logging.WARNING)
-    logger.debug("Urllib3 log level set to WARNING")
     logging.getLogger("fiona").setLevel(logging.WARNING)
     logger.debug("Fiona log level set to WARNING")
 
     config = Config(
         working_dir=args.working_dir,
         province=args.province,
-        force=args.force,
         threads=args.threads,
     )
     logger.debug("Configuration:")
@@ -45,4 +42,8 @@ if __name__ == "__main__":
     process = Process(config)
 
     # Run the process
-    process.process()
+    try:
+        process.process()
+    except DatasetError as e:
+        logger.error(e)
+        sys.exit(1)

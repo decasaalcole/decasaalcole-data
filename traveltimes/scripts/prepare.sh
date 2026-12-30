@@ -53,8 +53,10 @@ if [ ! -f $OSM_PBF_INFO_FILE ]; then
   exit 1
 fi
 
-# Prepare the OSM PBF file for OSRM
-osrm-extract -p /opt/car.lua /data/${REGION}-latest.osm.pbf 
+# Prepare the OSM PBF file for OSRM. The data version is the timestamp of the
+# OSM data. OSRM returns it with each route and travel_times.py uses it to
+# select the cache.
+osrm-extract --data_version osmosis -p /opt/car.lua /data/${REGION}-latest.osm.pbf 
 osrm-partition /data/${REGION}-latest.osrm
 osrm-customize /data/${REGION}-latest.osrm
 
