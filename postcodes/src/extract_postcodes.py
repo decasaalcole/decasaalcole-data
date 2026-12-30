@@ -4,7 +4,7 @@ import logging
 import csv
 from pyproj import Transformer
 
-from config import STREET_NUMBERS_FIELDS
+from config import STREET_NUMBERS_FIELDS, STREET_NUMBERS_LAYER
 
 logger = logging.getLogger("extract_postcodes")
 
@@ -31,7 +31,10 @@ def create_feature_dict(feature):
     x, y = transform_coordinates(feature["geometry"])
 
     # Extract the properties defined in STREET_NUMBERS_FIELDS
-    properties = {key: feature["properties"].get(key) for key in STREET_NUMBERS_FIELDS}
+    properties = {
+        key: feature["properties"].get(source)
+        for key, source in STREET_NUMBERS_FIELDS.items()
+    }
 
     # Create a dictionary with the properties and geometry
     feature_dict = {
@@ -55,7 +58,7 @@ def extract_postcodes(gpkg_path, output_path):
     features_per_postcode = {}
 
     # Load the dataset with fiona
-    with fiona.open(gpkg_path) as src:
+    with fiona.open(gpkg_path, layer=STREET_NUMBERS_LAYER) as src:
         # Get the schema and crs
         schema = src.schema
         crs = src.crs
@@ -79,6 +82,11 @@ def extract_postcodes(gpkg_path, output_path):
                 logger.debug(f"Feature without postcode: {feature_dict}")
                 continue
     
+    # Remove the CSV files from previous runs, as some postcodes may no longer exist
+    for name in os.listdir(output_path):
+        if name.endswith(".csv"):
+            os.remove(os.path.join(output_path, name))
+
     # Create the output CSV files
     for postcode, features in features_per_postcode.items():
         # Create the output file path
