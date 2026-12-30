@@ -20,6 +20,24 @@ DETAIL_ENDPOINTS = [
     ("programaLinguistico", "centro/programaLinguistico"),
 ]
 
+# Ownership labels of the API (in uppercase) and the ones the web app expects
+REGIMEN_LABELS = {
+    "PÚBLICO": "PÚBLICO",
+    "PRIVADO NO CONCERTADO": "PRIVADO",
+    "PRIVADO CONCERTADO": "PRIVADO - CONCERTADO",
+}
+
+# Manual corrections of registry errors, by school code. Each one has the wrong
+# value, so it stops being applied once the registry changes it.
+CORRECTIONS = {
+    # CEIP W.A. Mozart (Loriguilla): 46396 has no addresses in CartoCiudad
+    "46004875": {"cp": ("46396", "46393")},
+}
+
+
+class UnknownRegimenError(ValueError):
+    """The API returned an ownership label that is not in REGIMEN_LABELS."""
+
 
 class SchoolScraper:
     """
@@ -187,11 +205,38 @@ class SchoolScraper:
             for n in raw_niveles
         ]
 
-        result["reg"] = details.get("regimen", "").upper()
+        regimen = (details.get("regimen") or "").strip().upper()
+        if regimen not in REGIMEN_LABELS:
+            raise UnknownRegimenError(
+                f"Unknown regimen '{regimen}' in school {result['codigo']}, "
+                "add it to REGIMEN_LABELS"
+            )
+        result["reg"] = REGIMEN_LABELS[regimen]
         result["tel"] = details.get("telefono", "")
         result["titular"] = details.get("titular", "")
 
+        SchoolScraper._fix_registry_errors(result)
         return result
+
+    @staticmethod
+    def _fix_registry_errors(school: Dict) -> None:
+        """Correct in place the known errors of the registry."""
+        code = school["codigo"]
+
+        # The region has latitudes around 39 and longitudes from -1.6 to 0.6
+        try:
+            lat, long = float(school["lat"]), float(school["long"])
+        except (TypeError, ValueError):
+            logger.warning(f"School {code} has no valid coordinates")
+        else:
+            if abs(lat) < 2 and 37 < long < 41:
+                school["lat"], school["long"] = school["long"], school["lat"]
+                logger.warning(f"School {code} had swapped coordinates, fixed")
+
+        for field, (wrong, right) in CORRECTIONS.get(code, {}).items():
+            if school[field] == wrong:
+                school[field] = right
+                logger.warning(f"School {code}: {field} {wrong} replaced by {right}")
 
     def _process_school(self, school: Dict) -> Optional[Dict]:
         code = school.get("codCentro")
@@ -271,6 +316,8 @@ class SchoolScraper:
                 results.append(self._transform_to_legacy_format(details))
                 if self.request_delay > 0:
                     time.sleep(self.request_delay)
+            except UnknownRegimenError:
+                raise
             except Exception as e:
                 logger.error(f"Failed to fetch school {code}: {e}")
 

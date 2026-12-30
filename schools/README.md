@@ -115,7 +115,11 @@ The scraper uses the public `xacen-backend` REST API (no authentication needed):
 
 1. Fetch all schools via the paginated list endpoint
 2. For each school, fetch detail data from multiple endpoints
-3. Merge and save the enriched data
+3. Convert each school to the format of the web app:
+   - Translate the ownership labels with `REGIMEN_LABELS`. An unknown label stops the run with an error
+   - Swap the latitude and longitude when the registry has them reversed
+   - Apply the manual corrections defined in `CORRECTIONS`
+4. Save the data
 
 ## Output Format
 
