@@ -1,10 +1,8 @@
 import logging
 import os
 import json
-import threading
 import time
 from typing import List, Dict, Optional
-from base64 import b64encode
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
@@ -13,8 +11,6 @@ import pandas as pd
 logger = logging.getLogger(__name__)
 
 API_BASE_URL = "https://xacen-backend.gva.es/xacen-backend/api/v1/"
-API_USER = "XacenFront"
-API_PASS = "APzFiPRZotdrIL4bVpBgvA=="
 
 DETAIL_ENDPOINTS = [
     ("niveles", "centro/nivelesAutorizados"),
@@ -29,9 +25,9 @@ class SchoolScraper:
     """
     Scraper for school data from the Valencian Community's education portal.
 
-    Authenticates against the xacen-backend API with a public JWT flow,
-    fetches the paginated school list, then enriches each school with
-    detail endpoints (levels, schedule, services, etc.).
+    Fetches the paginated school list from the public xacen-backend API,
+    then enriches each school with detail endpoints (levels, schedule,
+    services, etc.).
     """
 
     def __init__(self):
@@ -55,34 +51,8 @@ class SchoolScraper:
             }
         )
 
-        self._token: Optional[str] = None
-        self._token_expiry: float = 0
-        self._auth_lock = threading.Lock()
-
-    def _authenticate(self):
-        credentials = b64encode(f"{API_USER}:{API_PASS}".encode()).decode()
-        response = self.session.get(
-            f"{self.api_base}user",
-            headers={"Authorization": f"Basic {credentials}"},
-            timeout=self.request_timeout,
-        )
-        response.raise_for_status()
-        data = response.json()
-        self._token = data["token"]
-        # Refresh 1 minute before expiry
-        self._token_expiry = time.time() + (data["tiempoExpiracion"] - 1) * 60
-        self.session.headers["Authorization"] = self._token
-        logger.info("Authenticated with xacen-backend API")
-
-    def _ensure_auth(self):
-        if self._token is None or time.time() >= self._token_expiry:
-            with self._auth_lock:
-                if self._token is None or time.time() >= self._token_expiry:
-                    self._authenticate()
-
     def _api_get(self, endpoint: str, params: Optional[dict] = None):
-        """Authenticated GET request with retry and token refresh on 403."""
-        self._ensure_auth()
+        """GET request with retry."""
         url = f"{self.api_base}{endpoint}"
 
         for attempt in range(self.max_retries):
@@ -90,12 +60,6 @@ class SchoolScraper:
                 resp = self.session.get(
                     url, params=params, timeout=self.request_timeout
                 )
-                if resp.status_code == 403:
-                    logger.debug("Got 403, refreshing token")
-                    self._authenticate()
-                    resp = self.session.get(
-                        url, params=params, timeout=self.request_timeout
-                    )
                 resp.raise_for_status()
                 return resp.json()
             except requests.exceptions.RequestException as e:

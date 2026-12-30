@@ -5,7 +5,6 @@ A Python scraper for collecting school information from the Valencian Community'
 ## Features
 
 - Fetches school data from the official REST API (no HTML scraping)
-- JWT authentication handled automatically (public credentials)
 - Paginated school listing with detail enrichment
 - Concurrent detail fetching with configurable thread count
 - Configurable output formats (CSV/JSON)
@@ -101,11 +100,10 @@ python src/main.py --subset 10 --threads 4
 
 ### API Endpoints
 
-The scraper uses the `xacen-backend` REST API:
+The scraper uses the public `xacen-backend` REST API (no authentication needed):
 
-1. **Authentication**: `GET /user` with Basic auth returns a JWT token (10 min TTL, auto-refreshed)
-2. **School list**: `GET /guiadecentros/listaCentrosAulariosLibre` — paginated (100 per page)
-3. **School detail**: Multiple `GET` endpoints per school code:
+1. **School list**: `GET /guiadecentros/listaCentrosAulariosLibre` — paginated (100 per page)
+2. **School detail**: Multiple `GET` endpoints per school code:
    - `/centro/datosGenerales` — name, address, coordinates, contact, etc.
    - `/centro/nivelesAutorizados` — authorized education levels
    - `/centro/jornadas` — schedule
@@ -115,10 +113,9 @@ The scraper uses the `xacen-backend` REST API:
 
 ### Scraping Process
 
-1. Authenticate and obtain a JWT token
-2. Fetch all schools via the paginated list endpoint
-3. For each school, fetch detail data from multiple endpoints
-4. Merge and save the enriched data
+1. Fetch all schools via the paginated list endpoint
+2. For each school, fetch detail data from multiple endpoints
+3. Merge and save the enriched data
 
 ## Output Format
 
